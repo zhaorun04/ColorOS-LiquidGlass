@@ -1,3 +1,61 @@
+ColorOS-LiquidGlass V1.9.205.293.0（文件夹切回 kyant0 backdrop 引擎）
+
+V292 之前文件夹显示的是模块自研的 AGSL（GlassLens191 / drawCleanLens219），
+不是 kyant0 backdrop。真机确认两条路都在，只是被开关挡住了。
+
+真机验证：
+1. liquidglass_kyant_persistent_probe_2884=1 后，FolderIcon 挂上 Kyant Compose 宿主：
+   KYANT*_MAPPING class=FlexibleFolderIcon visible=true，visibleRootUV=[..]-[..]（非空），
+   说明 KyantLauncherLens270 → backdrop 的 DrawBackdropModifier/Lens/Highlight 在画。
+2. liquidglass_residual_isolation_120=3 后，自研路径整条跳过：
+   RESIDUAL_ISOLATION_120 stage=SKIP_ALL_MODULE_REFRACTION，
+   此时文件夹仍有玻璃 → 画面来自 kyant 引擎，不是自研着色器。
+
+本次改动（ConfigPublisher202.java）：
+- 新增 migrate293()：一次性写入
+    settings put global liquidglass_kyant_persistent_probe_2884 1
+    settings put global liquidglass_residual_isolation_120 3
+  并打 v293_migrated 标记
+- 兜底保留：Kyant 宿主未 attach 的帧，drawFolderIconFusion 仍走自研路径，
+  不会出现文件夹完全没玻璃的空窗
+
+回退：
+  settings put global liquidglass_residual_isolation_120 0   # 恢复自研 AGSL
+  settings put global liquidglass_kyant_persistent_probe_2884 0
+
+未编译；真机开关与画面已完成 A/B 验证。
+
+ColorOS-LiquidGlass V1.9.205.292.0（文件夹玻璃参数修正）
+
+V291 之后文件夹仍像"白磨砂"，真机抓日志确认：绘制路径是通的，是参数把折射吃掉了。
+
+日志证据（CLEAN_LENS_219，同一帧）：
+  shader=191 singlePass=true container=FOLDER
+  lens=65 blurTenths=140 surface=3,100,100 rect=[51,22][233,204]
+  LENS_TRACE_116 stage=ENTER w=182 h=182 legacy=0 refractionEnabled=false
+
+三项致命参数：
+1. real_refraction=false      → GlassLens191 走无折射分支
+2. refraction_percent=0       → legacy=0，折射强度为零
+3. custom_blur_dp=14          → blurTenths=140，采样源先被 14dp 预模糊，
+                                折射细节被糊平，视觉结果就是一块半透明白板
+
+真机 A/B 结果（截图已存）：三项改开后文件夹出现圆角高光与边缘折射，
+与 Dock 观感一致。改变量：
+  real_refraction=1  refraction_percent=100  custom_blur_dp=0
+  nonlinear_107=65→100  thickness_107=55→85  interior_107=20→40  reflection_107=30→55
+
+本次改动（ConfigPublisher202.java）：
+- DEFAULTS 更新为上述取值
+- 新增 migrate292()：一次性迁移老用户 prefs（因为已有值会覆盖 DEFAULTS），
+  写入 v292_migrated 标记，避免 App 每次发布会把参数重置回去
+
+开关/回退：
+- 迁移只在首次运行执行一次；要恢复原样把 glass.xml 里 v292_migrated 删掉并改回参数
+- 代码路径开关仍为 liquidglass_folder_post_glass_291 与 liquidglass_kyant_persistent_probe_2884=0
+
+未编译、未跑回归；真机参数验证已完成。
+
 ColorOS-LiquidGlass V1.9.205.291.0（文件夹玻璃可见性修复）
 
 真机截图 + 日志定位：文件夹看不到液态玻璃，不是被"原生模糊"盖住，而是绘制顺序问题。

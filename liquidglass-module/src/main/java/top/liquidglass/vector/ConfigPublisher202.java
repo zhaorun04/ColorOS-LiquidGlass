@@ -20,9 +20,34 @@ final class ConfigPublisher202 {
         "interior_107","focus_107","reflection_107","optical_style_186","custom_blur_tenths_95","icon_specular_brightness_288199"
     };
     private static final int[] DEFAULTS={
-        1,210,0,30,0,0,25,0,2,1,0,100,0,0,0,14,35,18,1,0,0,
-        3,100,100,1,1,65,55,20,45,30,0,140,100
+        1,210,0,30,0,0,25,0,2,1,0,100,0,0,1,0,100,18,1,0,0,
+        3,100,100,1,1,100,85,40,45,55,0,0,100
     };
+    /**
+     * V292：把"文件夹没有液态玻璃"的成因固化进默认值。
+     * 实测：real_refraction=false + refraction_percent=0 + custom_blur_dp=14
+     * 会让 clean-lens 只输出预模糊，折射被糊掉，看起来就是一块白磨砂。
+     * 老用户 prefs 里已有旧值会覆盖 DEFAULTS，所以这里做一次性迁移。
+     */
+    private static void migrate292(SharedPreferences p){
+        try{
+            if(p.getBoolean("v292_migrated",false))return;
+            SharedPreferences.Editor e=p.edit();
+            e.putBoolean("real_refraction",true);
+            e.putInt("refraction_percent",100);
+            e.putInt("custom_blur_dp",0);
+            e.putInt("custom_blur_tenths_95",0);
+            e.putInt("nonlinear_107",100);
+            e.putInt("thickness_107",85);
+            e.putInt("interior_107",40);
+            e.putInt("reflection_107",55);
+            e.putBoolean("v292_migrated",true);
+            e.apply();
+            Log.i("LiquidGlass202","CONFIG_292_MIGRATED real_refraction=1 refraction=100 blurDp=0 lens=100/85/40/55");
+        }catch(Throwable t){
+            Log.w("LiquidGlass202","CONFIG_292_MIGRATE_FAILED "+t.getClass().getSimpleName());
+        }
+    }
     private static boolean boolKey(String k){
         return k.equals("enabled")||k.equals("highlight")||k.equals("diagnostics")||
             k.equals("directional_light")||k.equals("native_blur_experiment")||
@@ -30,8 +55,39 @@ final class ConfigPublisher202 {
             k.equals("real_refraction")||k.equals("clear_refraction")||
             k.equals("icon_optics_204")||k.equals("dock_glass_204");
     }
+
+    /**
+     * V293：让文件夹走 kyant0 backdrop 引擎，而不是模块自研的 AGSL GlassLens191。
+     *
+     * 真机验证结论：
+     * - liquidglass_kyant_persistent_probe_2884=1 时，FolderIcon 会挂上 Kyant Compose 宿主
+     *   （KyantLauncherLens270 → backdrop 的 DrawBackdropModifier/Lens/Highlight），
+     *   日志可见 FlexibleFolderIcon 的 MAPPING visible=true、visibleRootUV 正常。
+     * - liquidglass_residual_isolation_120=3 时，自研 clean-lens 整条路径被跳过
+     *   （RESIDUAL_ISOLATION_120 stage=SKIP_ALL_MODULE_REFRACTION），
+     *   此时文件夹仍有玻璃 → 证明画面来自 kyant 引擎。
+     *
+     * 兜底：Kyant 宿主未 attach 的帧，drawFolderIconFusion 仍会走自研路径，
+     * 不会出现"整个文件夹没玻璃"的空窗。
+     */
+    private static void migrate293(SharedPreferences p){
+        try{
+            if(p.getBoolean("v293_migrated",false))return;
+            root("settings put global liquidglass_kyant_persistent_probe_2884 1");
+            root("settings put global liquidglass_residual_isolation_120 3");
+            SharedPreferences.Editor e=p.edit();
+            e.putBoolean("v293_migrated",true);
+            e.apply();
+            Log.i("LiquidGlass202","CONFIG_293_MIGRATED kyant_probe=1 residual_isolation=3 engine=kyant0_backdrop");
+        }catch(Throwable t){
+            Log.w("LiquidGlass202","CONFIG_293_MIGRATE_FAILED "+t.getClass().getSimpleName());
+        }
+    }
+
     static String snapshot(Context context){
         SharedPreferences p=context.getSharedPreferences("glass",Context.MODE_PRIVATE);
+        migrate292(p);
+        migrate293(p);
         StringBuilder s=new StringBuilder("LG1");
         for(int i=0;i<KEYS.length;i++){
             String k=KEYS[i]; int value=DEFAULTS[i];
