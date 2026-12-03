@@ -1,3 +1,25 @@
+ColorOS-LiquidGlass V1.9.205.290.0（文件夹采样稳定 + 帧代对齐）
+
+V289 的稳定器挂错了落点：文件夹不走 Kyant 透镜（KyantLauncherLens270.sampleBridgeAt），
+而是走 HookEntry.drawCleanLens219() + GlassLens191，所以 V289 对文件夹无效、也抓不到
+KYANT289_SETTLE 日志。V290 改到真正的入口。
+
+本次改动（HookEntry 3 处 + 新增 FolderSample290.java）：
+1. drawCleanLens219() 里 dynamicScreenPosition() 的返回值先过 FolderSample290.stabilize()：
+   每帧位移 <1px 连续 2 帧冻结采样原点，>2px 连续 2 帧解冻。回弹尾部壁纸纹理不再抖。
+2. REFRACTION_FRAME 两处赋值处 noteFrameReplace() bump 代数；命中换代的宿主重置基线，
+   避免"旧坐标配新位图"造成一帧错位。
+3. 开关（默认开，可即时回退，无需重装）：
+     settings put global liquidglass_folder_settle_290 0      # 关冻结
+     settings put global liquidglass_folder_frame_gen_290 0   # 关帧代对齐
+   两个都置 0 即回到 V289 行为。
+
+已验证事实（真机日志）：
+- 文件夹 glass 路径为 CLEAN_LENS_219 container=FOLDER，FlexibleFolderIcon background=null
+- OEM isBgSupportNewBlur=false，即"原生模糊盖住文件夹"不成立
+- 快照第 15 字段 real_refraction=0 时 LENS_TRACE refractionEnabled=false ×178；置 1 后 true ×41
+- 未编译、未跑真机回弹回归
+
 ColorOS-LiquidGlass V1.9.205.289.2（回弹沉降补丁）
 
 基于 V288.212。Kyant0 backdrop 核心逐字节不变，光学参数、几何解析、提交门控全部不动。

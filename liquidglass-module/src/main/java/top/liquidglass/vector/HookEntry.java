@@ -2669,6 +2669,7 @@ public final class HookEntry implements IXposedHookLoadPackage {
                     if (EARLY_PREVIEW_ACTIVE_28847)
                         log("KYANT28847_CANONICAL_REPLACE reason=PIXEL_DIFFERENCE");
                     REFRACTION_FRAME=next;
+                    FolderSample290.noteFrameReplace();
                     final long previousCanonicalVisual28855 = CANONICAL_VISUAL_KEY_28849;
                     CANONICAL_VISUAL_KEY_28849 = visualKey28849;
                     EARLY_PREVIEW_ACTIVE_28847 = false;
@@ -3254,6 +3255,7 @@ public final class HookEntry implements IXposedHookLoadPackage {
                 if (android.provider.Settings.Global.getInt(app.getContentResolver(),
                         EARLY_MODE_KEY_28847, 0) != 1) return;
                 REFRACTION_FRAME = output;
+                FolderSample290.noteFrameReplace();
                 // Sentinel forces the next canonical screenshot publication to win,
                 // even when its filesystem metadata matches a previously loaded file.
                 REFRACTION_FRAME_MODIFIED = -1L;
@@ -5609,7 +5611,9 @@ public final class HookEntry implements IXposedHookLoadPackage {
             android.util.DisplayMetrics display=view.getResources().getDisplayMetrics();
             float sw=display.widthPixels,sh=display.heightPixels;
             if(sw>0f && sh>0f && frame.getWidth()>0 && frame.getHeight()>0){
-                float[] pos=dynamicScreenPosition(view,dynamicState(view));
+                float[] posRaw=dynamicScreenPosition(view,dynamicState(view));
+                // V290: 文件夹 clean-lens 采样坐标稳定（回弹冻结 + 帧代对齐）
+                float[] pos=FolderSample290.stabilize(view,posRaw[0],posRaw[1]);
                 float left=pos[0]+rect.left,top=pos[1]+rect.top;
                 float sx=sw/frame.getWidth(),sy=sh/frame.getHeight();
                 android.graphics.BitmapShader wallpaper=new android.graphics.BitmapShader(frame,
