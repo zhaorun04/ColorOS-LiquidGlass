@@ -1,4 +1,28 @@
-ColorOS-LiquidGlass V1.9.205.288.209 系统说明书
+ColorOS-LiquidGlass V1.9.205.289.2（回弹沉降补丁）
+
+基于 V288.212。Kyant0 backdrop 核心逐字节不变，光学参数、几何解析、提交门控全部不动。
+
+本次只改一处：在壁纸源坐标的唯一入口 sampleBridgeAt() 上挂一个 A/B 稳定器
+（新增 KyantReboundSettle289.kt）。根因是回弹期壁纸源坐标经 PreDraw→Compose State
+提交后晚一帧，而原生层用本帧矩阵，文件夹透镜把这个跨帧差放大成可见抖动。
+
+行为：每帧位移 <1px 连续 2 帧冻结源坐标，>2px 连续 2 帧解冻；翻页、快速滑动、启动
+首帧走原路径。开关默认关闭，关闭时 stabilize() 原样返回入参，与 V288 逐字节等价：
+
+  settings put global liquidglass_kyant_rebound_settle_289 1
+
+验证：logcat -s KyantSettle289 KyantSync288209，回弹期应出现 freeze/release，
+KYANT288209_COMMIT 停止逐帧提交。未编译、未真机验证。
+
+ColorOS-LiquidGlass V1.9.205.289.1
+
+基于 V288.212 的第一阶段适配层优化。Kyant0 backdrop 核心保持逐字节不变。
+GPU Reference 壁纸更新不再额外请求父容器与 anchor 重绘；保留 native bridge 快照刷新。Dock 壁纸更新只请求 Compose 重绘。普通文件夹 GPU 模式下局部几何按布局变更、不可见状态及每20次 PreDraw 检查，不再仅因全局移动而重新解析。非 GPU 实验路径保留移动检查。
+风险：OEM 局部几何变化若未触发布局通知，可能延迟至周期检查；需要真机验证。未解决所有坐标同步问题，未完成完整架构迁移。未进行 Android 编译及性能实测。
+原版诊断开关及配置保持不变。
+
+历史说明：
+ColorOS-LiquidGlass V1.9.205.288.212 系统说明书
 
 基于 V288.203 的诊断限定更新：仅在屏幕相交、已附着、isShown 且 alpha>0 的玻璃宿主上采集 KYANT288139_PREDRAW/SOURCE。每次释放重新选择最多 12 个可见宿主，并在每个回调重新检查可见性。
 新增 KYANT288204_SELECT 和 KYANT288204_GESTURE_SUMMARY；从 Workspace 反射 getCurrentPage/getCurrentScreen，750ms 后比对起始/最终页。不同页标记 PAGE_SWITCH，同页标记 SAME_PAGE_SETTLED（不能证明回弹），无法读取页号标记 UNKNOWN。诊断仅限 opt-in，不修改折射、模糊和图标光学算法。
@@ -18,3 +42,5 @@ V288.209：增加 PreDraw 提交及 GPU Source 快照关联诊断，输出 frame
 V1.9.205.288.210：GPU Source 绘制坐标受限恢复；仅在新鲜 PreDraw 与 Native 坐标吻合、宿主可见、偏差不超过80px时纠正旧坐标。保留原光学参数和渲染算法。需要 GitHub Actions 编译及真机回归验证。
 
 V1.9.205.288.211：默认非 affine GPU 路径消费同一 PreDraw 序号的 native bridge 坐标；无匹配时保留原路径。离屏 PreDraw 独立记录，回到可见区域不受16px提交上限限制。新增 CONSUME/BITMAP 日志；UI序号不等于实际呈现帧。未完成 Android 编译和真机验证。
+
+V288.212：修复 GPU Reference 与 Native carrier 发布条件互斥；使用与 glassScreenPosition 相同的 oldPos 坐标基准。PreDraw 新代清除旧 Native 快照，布局无效时拒绝发布。允许明确使用矩形坐标的 Workspace 实验路径消费；独立 affine 矩阵路径保持不变。新增 KYANT288212_CONSUME 模式字段及 KYANT288212_BITMAP 实际分支记录。离屏跟踪仍独立于可见绘制提交；未取消离屏绘制门控。未完成 Android 编译或真机验证，不保证最终呈现帧同步。

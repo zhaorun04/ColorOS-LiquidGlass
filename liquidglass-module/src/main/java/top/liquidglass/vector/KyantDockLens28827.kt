@@ -139,8 +139,8 @@ object KyantDockLens28827 {
                 if (stopped || !hotseat.isAttachedToWindow || next.isRecycled) return
                 if (wallpaper.value === next) return
                 wallpaper.value = next
+                // V289: wallpaper state and Compose are the actual consumers.
                 compose.postInvalidateOnAnimation()
-                frame.postInvalidateOnAnimation()
                 XposedBridge.log("KYANT28832_DOCK_REFERENCE_UPDATED generation=$version sourceId=${System.identityHashCode(next)} size=${next.width}x${next.height}")
             }
         }

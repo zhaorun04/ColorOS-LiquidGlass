@@ -2403,7 +2403,9 @@ object KyantLauncherLens270 {
         var perfSamples107 = 0L
         var perfTotalNs107 = 0L
         var perfMaxNs107 = 0L
-        fun sampleBridgeAt(pos: Offset, carrier28876: View? = null) {
+        fun sampleBridgeAt(posIn: Offset, carrier28876: View? = null) {
+            // V289 A/B: 回弹沉降期冻结壁纸源坐标；关闭开关即逐字节等价原行为。
+            val pos = KyantReboundSettle289.stabilize(anchor, posIn)
             val bitmap = if (bufferExperiment28875) bridgeBack28875 else bridgeBitmap
             if (bitmap == null) return
             val target = if (bufferExperiment28875) {
@@ -2624,10 +2626,12 @@ object KyantLauncherLens270 {
                 // V288.211: publish the exact position observed by the native bridge.
                 // A PreDraw generation is a UI correlation key, not a presentation fence.
                 val pre211 = predrawSample28890.get()
-                if (gpuReference288110 && nativeCarrierAb28869 == 0 && pre211 != null && pos.x.isFinite() && pos.y.isFinite() &&
+                if (gpuReference288110 && nativeCarrierAb28869 == 1 && pre211 != null && oldPos.x.isFinite() && oldPos.y.isFinite() &&
                     pre211.releaseSeq == releaseSeq28820.get()) {
                     nativeDrawSnapshot211.set(ReboundSample28890(pre211.serial,
-                        SystemClock.elapsedRealtimeNanos(), pos, pre211.releaseSeq))
+                        SystemClock.elapsedRealtimeNanos(), oldPos, pre211.releaseSeq))
+                } else {
+                    nativeDrawSnapshot211.set(null)
                 }
                 // V288.22 mode 1: Compose draw itself samples the reference frame.
                 // Do not publish an independent native Bitmap frame first.
@@ -3188,11 +3192,14 @@ object KyantLauncherLens270 {
                 if (referenceState28832.value === next) return
                 referenceState28832.value = next
                 // Invalidate the cached native/Compose child, not the whole desktop.
+                // V289: refresh the actual consumers; preserve experimental paths.
                 nativeSampleView?.postInvalidateOnAnimation()
                 bridgeView?.postInvalidateOnAnimation()
                 compose.postInvalidateOnAnimation()
-                frame.postInvalidateOnAnimation()
-                anchor.postInvalidateOnAnimation()
+                if (!gpuReference288110) {
+                    frame.postInvalidateOnAnimation()
+                    anchor.postInvalidateOnAnimation()
+                }
                 XposedBridge.log("KYANT28832_FOLDER_REFERENCE_UPDATED host=$trace28815Host generation=$version sourceId=${System.identityHashCode(next)} size=${next.width}x${next.height}")
             }
         }
@@ -3515,7 +3522,7 @@ object KyantLauncherLens270 {
             anchor.addOnAttachStateChangeListener(onDetach)
             val onLayout = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 if (!disposed) {
-                    if (largeSquare28829) largeGeometryDirty28829 = true
+                    largeGeometryDirty28829 = true
                     // Native layout may overwrite injected child's local placement.
                     // Schedule one frame after layout so the pre-draw reconciliation runs
                     // even when the user does not touch the Launcher.
@@ -3773,10 +3780,11 @@ object KyantLauncherLens270 {
                     val mustResolveGeometry28829 = if (largeSquare28829) {
                         frame.visibility == View.INVISIBLE || largeGeometryDirty28829 ||
                             frameChecks % 8L == 0L
-                    } else frame.visibility == View.INVISIBLE || moved || frameChecks % 20L == 0L
+                    } else frame.visibility == View.INVISIBLE || largeGeometryDirty28829 ||
+                        (!gpuReference288110 && moved) || frameChecks % 20L == 0L
                     val b = if (mustResolveGeometry28829)
                         FolderGlassGeometry272.resolve(anchor) else lastBounds
-                    if (largeSquare28829 && mustResolveGeometry28829) largeGeometryDirty28829 = false
+                    if (mustResolveGeometry28829) largeGeometryDirty28829 = false
                     val boundsChangedNow = b != lastBounds
                     // On large squares use ONE immutable screen position for
                     // state commit + native snapshot within this pre-draw pass.
@@ -4313,8 +4321,14 @@ object KyantLauncherLens270 {
                     }
                     val snapshotAt211 = SystemClock.elapsedRealtimeNanos()
                     predrawSerial28890++
-                    predrawSample28890.set(ReboundSample28890(predrawSerial28890,
-                        snapshotAt211, currentSample, releaseSeq28820.get()))
+                    if (currentSample.x.isFinite() && currentSample.y.isFinite() && layoutMatches) {
+                        predrawSample28890.set(ReboundSample28890(predrawSerial28890,
+                            snapshotAt211, currentSample, releaseSeq28820.get()))
+                    } else {
+                        predrawSample28890.set(null)
+                    }
+                    // A new PreDraw invalidates the previous native generation, including offscreen hosts.
+                    nativeDrawSnapshot211.set(null)
                     if (reboundTrace28890 || timelineTrace28893 || sameFrameProbe288139 || sameFrameSnapshotAb288142 == 1 || strictSnapshotAb288143 == 1 || coordinateAudit288144 || frameCorrelation288145) {
                         val now90 = snapshotAt211
                         val releaseSeq90 = releaseSeq28820.get()
@@ -5050,7 +5064,9 @@ object KyantLauncherLens270 {
                 val pre211 = predrawSample28890.get()
                 val native211 = nativeDrawSnapshot211.get()
                 val now211 = SystemClock.elapsedRealtimeNanos()
-                val compatible211 = gpuReference288110 && !affineGpuAb288153 &&
+                val compatible211 = gpuReference288110 && nativeCarrierAb28869 == 1 &&
+                    (!affineGpuAb288153 || (workspaceSourceAb288160 && frameSnapshot288154 &&
+                        matrixVersioned288155 && !continuity288156)) &&
                     legacySyncAbMode == 0 && motionAbMode == 0 && sourceMatrixAb28866 == 0 &&
                     strictSnapshotAb288143 == 0 && sameFrameSnapshotAb288142 == 0 &&
                     diagnosticAnchor288104.isAttachedToWindow && diagnosticAnchor288104.isShown
@@ -5131,9 +5147,11 @@ object KyantLauncherLens270 {
                             sourceProbeCounters288139[1]++
                             sourceProbeCounters288139[2] = now139
                             auditDestination211 = true
-                            android.util.Log.i("KyantSync288211", "KYANT288211_CONSUME host=$traceHost28890 " +
+                            android.util.Log.i("KyantSync288212", "KYANT288212_CONSUME host=$traceHost28890 " +
                                 "release=$release139 preSeq=${pre211?.serial} nativeSeq=${native211?.serial} " +
                                 "accepted=$sameGeneration211 compatible=$compatible211 " +
+                                "carrier=$nativeCarrierAb28869 affine=$affineGpuAb288153 workspace=$workspaceSourceAb288160 " +
+                                "motion=$motionAbMode legacy=$legacySyncAbMode matrix=$sourceMatrixAb28866 strict=$strictSnapshotAb288143 experiment=$sameFrameSnapshotAb288142 " +
                                 "nativeX=${native211?.pos?.x} drawX=${drawPosition.x} " +
                                 "scope=ui_generation_not_presented")
                             val pre139 = predrawSample28890.get()
@@ -5745,11 +5763,22 @@ object KyantLauncherLens270 {
                                     if (!affineDone288153) {
                                         canvas.nativeCanvas.drawBitmap(reference, null,
                                             wholeDestination, bitmapPaint)
-                                        if (auditDestination211) android.util.Log.i("KyantSync288211",
-                                            "KYANT288211_BITMAP host=$traceHost28890 preSeq=${pre211?.serial} " +
+                                    }
+                                    if (auditDestination211) {
+                                        val path212 = when {
+                                            workspaceDone288160 -> "WORKSPACE_RECT"
+                                            continuityDone288156 -> "AFFINE_CONTINUITY"
+                                            versionedDone288155 -> "AFFINE_VERSIONED"
+                                            snapshotDone288154 -> "AFFINE_SNAPSHOT"
+                                            affineDone288153 -> "AFFINE_LIVE"
+                                            else -> "REFERENCE_RECT"
+                                        }
+                                        val rect212 = workspaceDone288160 || !affineDone288153
+                                        android.util.Log.i("KyantSync288212",
+                                            "KYANT288212_BITMAP host=$traceHost28890 path=$path212 preSeq=${pre211?.serial} " +
                                             "nativeSeq=${native211?.serial} accepted=$sameGeneration211 " +
-                                            "originX=${drawPosition.x} originY=${drawPosition.y} " +
-                                            "dstLeft=${wholeDestination.left} dstTop=${wholeDestination.top} " +
+                                            "originX=${if (rect212) drawPosition.x else Float.NaN} originY=${if (rect212) drawPosition.y else Float.NaN} " +
+                                            "dstLeft=${if (rect212) wholeDestination.left else Float.NaN} dstTop=${if (rect212) wholeDestination.top else Float.NaN} " +
                                             "scope=canvas_recorded_not_presented")
                                     }
                                     if (frameOwnershipProbe288157) {
@@ -5770,6 +5799,7 @@ object KyantLauncherLens270 {
                                 // Keep the original software fallback intact.
                                 bridgeResample(drawPosition)
                                 bridgeBitmap.let { canvas.nativeCanvas.drawBitmap(it, 0f, 0f, bitmapPaint) }
+                                if (auditDestination211) android.util.Log.i("KyantSync288212", "KYANT288212_BITMAP host=$traceHost28890 path=SOFTWARE_FALLBACK accepted=$sameGeneration211 scope=canvas_recorded_not_presented")
                             }
                             if (perfProfile288109) KyantPerf288109.recordGpuReference288110(hw)
                             val num288110 = sourceDrawCount.get()

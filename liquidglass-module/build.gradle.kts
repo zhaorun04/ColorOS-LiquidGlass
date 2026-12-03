@@ -10,8 +10,8 @@ android {
         applicationId = "top.liquidglass.vector"
         minSdk = 28
         targetSdk = 28
-        versionCode = 1920529177
-        versionName = "1.9.205.288.211"
+        versionCode = 1920529180
+        versionName = "1.9.205.289.2"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
