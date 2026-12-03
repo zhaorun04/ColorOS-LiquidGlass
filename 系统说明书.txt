@@ -1,3 +1,32 @@
+ColorOS-LiquidGlass V1.9.205.291.0（文件夹玻璃可见性修复）
+
+真机截图 + 日志定位：文件夹看不到液态玻璃，不是被"原生模糊"盖住，而是绘制顺序问题。
+
+证据链：
+1. liquidglass_kyant_persistent_probe_2884=1 时，FolderIcon 被 273 实验路径接管，
+   但该路径 FRAME_GEOMETRY 的 visibleRootUV=EMPTY、MAPPING intersection=EMPTY，
+   于是什么都不画；关掉该开关后立刻出现 CLEAN_LENS_219 container=FOLDER ×37。
+2. drawFolderIconFusion() 的玻璃画在 dispatchDraw 的 children 之前
+   （HookEntry 7557 "backgroundAlreadyDrawn=true"），而 ColorOS 的
+   mBackground/GradientDrawable 预览背景在 children 阶段才落到画布上，
+   于是玻璃被 OEM 预览背景覆盖，视觉上只剩一层磨砂。
+3. HookEntry 里已有 drawPostDispatchRefractionIconSafe()（children 之后绘制，
+   并 clipOut 图标子 View 区域），但全工程没有调用点 —— 死代码。
+
+本次改动：
+- 新增 FolderPostGlass291.java（1 秒 TTL 开关缓存）
+- afterHookedMethod 末尾按开关调用 drawPostDispatchRefractionIconSafe()
+- 版本 1.9.205.291.0 / versionCode 1920529182
+
+开关：
+  settings put global liquidglass_folder_post_glass_291 1   # 开启（默认 0 关闭）
+前置条件（必须保持）：
+  settings put global liquidglass_kyant_persistent_probe_2884 0
+
+回退：post_glass_291 置 0 即回到 V290 视觉。
+
+未编译、未跑真机回归。
+
 ColorOS-LiquidGlass V1.9.205.290.0（文件夹采样稳定 + 帧代对齐）
 
 V289 的稳定器挂错了落点：文件夹不走 Kyant 透镜（KyantLauncherLens270.sampleBridgeAt），

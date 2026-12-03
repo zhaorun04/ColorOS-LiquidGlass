@@ -7610,6 +7610,15 @@ public final class HookEntry implements IXposedHookLoadPackage {
                             // Mode 2 looked correct without it; keeping it would change
                             // the visual result and potentially overlay icon regions.
                             if(probe==1)drawRefractionProbeMarker((View)p.thisObject,(Canvas)p.args[0],true);
+                            // V291: 在 children 之后补一层玻璃（clipOut 图标区域），
+                            // 解决 OEM preview 背景盖住玻璃的问题。默认关闭。
+                            try {
+                                View f291=(View)p.thisObject; Canvas c291=(Canvas)p.args[0];
+                                if(FolderPostGlass291.enabled(f291.getContext())){
+                                    drawPostDispatchRefractionIconSafe(f291,c291);
+                                }
+                            } catch(Throwable ignored291) {}
+
                             if(probe==3){
                                 // Diagnostic ONLY: draw AGSL after all FolderIcon children.
                                 // May temporarily cover icons. Never active in normal mode.
